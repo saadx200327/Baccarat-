@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Elite Baccarat — Single‑File</title>
+<style>
+  :root{
+    --felt:#0b5f3a;
+    --felt-dark:#07462b;
+    --gold:#d5b56b;
+    --chip:#efefef;
+    --red:#d9534f;
+    --green:#5cb85c;
+    --blue:#5bc0de;
+    --purple:#8e7cc3;
+    --text:#f7f7f7;
+    --card-w:8.2vmin;
+    --card-h:12.3vmin;
+    --deal-speed: 0.7s; /* will be updated by slider */
+    --shadow: 0 10px 24px rgba(0,0,0,0.45);
+  }
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background: radial-gradient(1200px 600px at 50% -10%, #0ea665 0%, var(--felt) 40%, var(--felt-dark) 100%);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    color: var(--text);
+    user-select: none;
+    overflow-x:hidden;
+  }
+  /* Top bar */
+  .topbar{
+    display:flex; align-items:center; gap:16px; padding:10px 14px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0));
+    position:sticky; top:0; z-index:5;
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .brand{font-weight:700; letter-spacing:0.6px;}
+  .stat{
+    display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; background:rgba(0,0,0,0.2);
+    box-shadow: var(--shadow);
+  }
+  .stat .val{font-variant-numeric: tabular-nums;}
+  .grow{flex:1;}
+  .btn{
+    background:linear-gradient(180deg, #f0e2c1, #caa453);
+    color:#2b1f0b; border:none; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer;
+    box-shadow: var(--shadow);
+    transition: transform .06s ease;
+  }
+  .btn:active{ transform: translateY(1px) scale(.99); }
+  .btn.secondary{
+    background: linear-gradient(180deg, #5e7b6d, #385445); color:#fff;
+  }
+  .btn.ghost{
+    background: rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.25);
+  }
+  .btn.warn{
+    background: linear-gradient(180deg, #ffb4b1, #ff6962); color:#2b0b0b;
+  }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .chips{
+    display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:12px; background:rgba(0,0,0,0.2);
+  }
+  .chip{
+    width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-weight:800; cursor:pointer;
+    position:relative; box-shadow: var(--shadow);
+    border:4px dashed rgba(0,0,0,0.25); background: var(--chip);
+    transition: transform .08s ease, box-shadow .2s ease;
+  }
+  .chip.sel{ outline:3px solid var(--gold); transform: scale(1.05); }
+  .chip[data-v="1"]{ background:#eaeaea; color:#222; }
+  .chip[data-v="5"]{ background:#6bb8ff; }
+  .chip[data-v="25"]{ background:#9aff9a; color:#124e12; }
+  .chip[data-v="100"]{ background:#ffd280; color:#5a3807; }
+  .chip[data-v="500"]{ background:#ff9fcf; color:#520f2f; }
+  .chip::after{
+    content:attr(data-v); font-variant-numeric: tabular-nums;
+  }
+  .switches{ display:flex; gap:10px; align-items:center; }
+  .opt{
+    background:rgba(0,0,0,0.25); padding:8px 12px; border-radius:10px; display:flex; align-items:center; gap:8px;
+    border:1px solid rgba(255,255,255,0.15);
+  }
+  input[type="range"]{ accent-color: var(--gold); }
+  .note{ opacity:0.8; font-size:13px; }
+  /* Table layout */
+  .table{
+    position:relative; width: min(1200px, 96vw); margin: 14px auto 22px auto; aspect-ratio: 16/9;
+    background: radial-gradient(800px 400px at 50% 30%, rgba(255,255,255,0.08), rgba(255,255,255,0.0)),
+                radial-gradient(1100px 600px at 50% 130%, rgba(0,0,0,0.35), rgba(0,0,0,0.55));
+    border-radius: 24px; box-shadow: var(--shadow);
+    border: 2px solid rgba(255,255,255,0.12);
+    overflow:hidden;
+  }
+  .felt-pattern{
+    position:absolute; inset:0; pointer-events:none; opacity:0.35;
+    background:
+     radial-gradient(circle at 10% 20%, rgba(255,255,255,0.08) 0 2px, transparent 3px) 0 0/40px 40px,
+     radial-gradient(circle at 70% 80%, rgba(255,255,255,0.06) 0 2px, transparent 3px) 0 0/50px 50px;
+  }
+  .table-grid{
+    position:absolute; inset:0; display:grid; grid-template-rows: 1fr 1fr 1fr; grid-template-columns: 1fr 1fr 1fr;
+    padding: 16px;
+    gap: 10px;
+  }
+  .area{
+    position:relative; border-radius:18px; border: 2px dashed rgba(255,255,255,0.18);
+    background: rgba(0,0,0,0.18);
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:6px;
+    text-align:center;
+    transition: transform .1s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .area:hover{ transform: translateY(-1px); box-shadow: var(--shadow); background: rgba(0,0,0,0.24); }
+  .area .label{ font-weight:800; letter-spacing:0.6px; text-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+  .area .amt{ font-size:14px; opacity:0.9; }
+  .area.win{ box-shadow: 0 0 0 3px rgba(255,255,255,0.35) inset, 0 0 24px 8px rgba(255,255,255,0.15); }
+  .area.pb{ background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.26)); }
+  .area.tie{ background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.26)); }
+  .area.pair{ background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.26)); }
+
+  /* Cards */
+  .anchor{ position:absolute; width: var(--card-w); height: var(--card-h); }
+  .anchor.player1{ left: 20%; top: 30%; }
+  .anchor.player2{ left: 26%; top: 30%; }
+  .anchor.player3{ left: 32%; top: 30%; }
+  .anchor.banker1{ right: 20%; top: 30%; }
+  .anchor.banker2{ right: 26%; top: 30%; }
+  .anchor.banker3{ right: 32%; top: 30%; }
+  .anchor.shoe{ left:50%; top: 6%; transform: translateX(-50%); }
+
+  .card{
+    width: var(--card-w); height: var(--card-h);
+    position:absolute; transform-style: preserve-3d;
+    transform-origin: center; border-radius: 10px; box-shadow: var(--shadow);
+    transition: transform var(--deal-speed) ease, left var(--deal-speed) ease, top var(--deal-speed) ease;
+  }
+  .card .front, .card .back{
+    position:absolute; inset:0; border-radius:10px; backface-visibility:hidden;
+    display:grid; place-items:center; font-weight:900; font-size: calc(var(--card-w) * 0.43);
+  }
+  .card .front{
+    background: linear-gradient(135deg, #fff, #f3f3f3);
+    border: 1px solid #ddd;
+    color:#111;
+  }
+  .card .back{
+    background: radial-gradient(circle at 30% 30%, #3453b8, #0b1a5f);
+    border: 1px solid rgba(255,255,255,0.25);
+    transform: rotateY(180deg);
+  }
+  .pip{ font-size: 0.45em; align-self: start; justify-self: start; margin: 6% 0 0 8%; }
+  .rank{ font-size: 0.6em; }
+  .suitR{ position:absolute; right:8%; bottom:6%; font-size:0.65em; }
+  .red{ color:#b3001b; }
+
+  /* HUD totals */
+  .totals{
+    position:absolute; top: 55%; left: 50%; transform: translateX(-50%);
+    display:flex; gap: 26vmin; font-weight:800; font-size: 2.6vmin; letter-spacing:0.6px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.55);
+  }
+
+  /* Controls row under table */
+  .controls{
+    width: min(1200px, 96vw); margin: 8px auto 26px auto; display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center;
+  }
+
+  /* History */
+  .history{
+    width:min(1200px,96vw); margin: 6px auto 30px auto; padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,0.22);
+    border:1px solid rgba(255,255,255,0.14); box-shadow: var(--shadow);
+  }
+  .beads{ display:flex; gap:8px; flex-wrap:wrap; }
+  .bead{
+    width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:900;
+    color:#fff; box-shadow: var(--shadow);
+  }
+  .bead.P{ background:#1e90ff; }
+  .bead.B{ background:#ff4757; }
+  .bead.T{ background:#2ecc71; color:#0a2; }
+  .bead.PP, .bead.BP{ border: 2px solid gold; }
+
+  /* Win banner */
+  .banner{
+    position:absolute; top: 12%; left:50%; transform: translateX(-50%);
+    padding: 10px 16px; border-radius: 12px; background: rgba(0,0,0,0.45);
+    border:1px solid rgba(255,255,255,0.2); box-shadow: var(--shadow);
+    font-weight:900; font-size: clamp(16px, 2.2vmin, 22px); letter-spacing:0.7px;
+    opacity:0; pointer-events:none; transition: opacity .25s ease, transform .25s ease;
+  }
+  .banner.show{ opacity: 1; transform: translateX(-50%) translateY(-2px) scale(1.02); }
+
+  /* Floating chip animation */
+  .floating-chip{
+    position:absolute; width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+    background:#ffd280; color:#5a3807; font-weight:800; z-index:9; border:4px dashed rgba(0,0,0,0.25);
+    transition: transform var(--deal-speed) ease, opacity var(--deal-speed) ease;
+    pointer-events:none;
+  }
+
+  /* Responsive tweaks */
+  @media (max-width: 640px){
+    :root{ --card-w: 12vmin; --card-h: 18vmin; }
+    .anchor.player1{ left: 8%; top: 34%; }
+    .anchor.player2{ left: 16%; top: 34%; }
+    .anchor.player3{ left: 24%; top: 34%; }
+    .anchor.banker1{ right: 8%; top: 34%; }
+    .anchor.banker2{ right: 16%; top: 34%; }
+    .anchor.banker3{ right: 24%; top: 34%; }
+    .totals{ gap: 22vmin; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🎲 Elite Baccarat</div>
+    <div class="stat"><span>Bankroll:</span><span class="val" id="bankroll">$5,000.00</span></div>
+    <div class="stat"><span>Commission:</span><span class="val" id="commission">$0.00</span></div>
+    <div class="grow"></div>
+    <div class="chips" id="chipRack">
+      <div class="chip sel" data-v="1" title="$1"></div>
+      <div class="chip" data-v="5" title="$5"></div>
+      <div class="chip" data-v="25" title="$25"></div>
+      <div class="chip" data-v="100" title="$100"></div>
+      <div class="chip" data-v="500" title="$500"></div>
+    </div>
+    <div class="switches">
+      <div class="opt">Decks
+        <select id="decks">
+          <option value="8">8</option>
+          <option value="6">6</option>
+        </select>
+      </div>
+      <div class="opt">Speed
+        <input type="range" id="speed" min="0.4" max="1.2" step="0.1" value="0.7"/>
+      </div>
+    </div>
+  </div>
+
+  <div class="table" id="table">
+    <div class="felt-pattern"></div>
+    <div class="banner" id="banner">Player Wins</div>
+    <!-- Anchors for dealing positions -->
+    <div class="anchor shoe"></div>
+    <div class="anchor player1"></div>
+    <div class="anchor player2"></div>
+    <div class="anchor player3"></div>
+    <div class="anchor banker1"></div>
+    <div class="anchor banker2"></div>
+    <div class="anchor banker3"></div>
+
+    <div class="totals">
+      <div id="ptotal">PLAYER: 0</div>
+      <div id="btotal">BANKER: 0</div>
+    </div>
+
+    <div class="table-grid">
+      <div class="area pb" id="bet-player" data-bet="player" style="grid-row:1/2; grid-column:1/2;">
+        <div class="label">PLAYER</div>
+        <div class="amt" data-amt="player">$0</div>
+      </div>
+      <div class="area tie" id="bet-tie" data-bet="tie" style="grid-row:1/2; grid-column:2/3;">
+        <div class="label">TIE 8:1</div>
+        <div class="amt" data-amt="tie">$0</div>
+      </div>
+      <div class="area pb" id="bet-banker" data-bet="banker" style="grid-row:1/2; grid-column:3/4;">
+        <div class="label">BANKER (-5%)</div>
+        <div class="amt" data-amt="banker">$0</div>
+      </div>
+
+      <div class="area pair" id="bet-ppair" data-bet="ppair" style="grid-row:3/4; grid-column:1/2;">
+        <div class="label">PLAYER PAIR 11:1</div>
+        <div class="amt" data-amt="ppair">$0</div>
+      </div>
+      <div class="area" style="grid-row:2/3; grid-column:2/3; border-style:solid; border-color:rgba(255,255,255,0.25)">
+        <div class="label">Place bets • Tap a spot</div>
+        <div class="note">Repeat / Double / Clear below</div>
+      </div>
+      <div class="area pair" id="bet-bpair" data-bet="bpair" style="grid-row:3/4; grid-column:3/4;">
+        <div class="label">BANKER PAIR 11:1</div>
+        <div class="amt" data-amt="bpair">$0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="dealBtn">DEAL</button>
+    <button class="btn ghost" id="repeatBtn">REPEAT</button>
+    <button class="btn ghost" id="doubleBtn">DOUBLE</button>
+    <button class="btn secondary" id="clearBtn">CLEAR</button>
+    <button class="btn warn" id="shuffleBtn">RESHUFFLE</button>
+    <span class="note">Rules: Naturals 8/9 stand • Banker pays 1:1 less 5% • Tie 8:1 • Pairs 11:1</span>
+  </div>
+
+  <div class="history">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <div style="font-weight:800;">History</div>
+      <div class="note">Blue=P, Red=B, Green=T, gold ring = Pair occurred</div>
+    </div>
+    <div class="beads" id="beads"></div>
+  </div>
+
+<script>
+(function(){
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+  const bankrollEl = $("#bankroll");
+  const commissionEl = $("#commission");
+  const banner = $("#banner");
+  const ptotalEl = $("#ptotal");
+  const btotalEl = $("#btotal");
+  const tableEl = $("#table");
+
+  let bankroll = 5000.00;
+  let commissionBank = 0.00;
+  let decksCount = 8;
+  let shoe = [];
+  let discard = [];
+  let dealing = false;
+  let lastBets = {player:0, banker:0, tie:0, ppair:0, bpair:0};
+  let bets = {player:0, banker:0, tie:0, ppair:0, bpair:0};
+  let selectedChip = 1;
+  let speed = 0.7; // seconds
+
+  const rankToPip = r => (r==='A'?1:(r==='T'||r==='J'||r==='Q'||r==='K'?0:parseInt(r,10)));
+  const suits = ["♠","♥","♦","♣"];
+  const redSuit = s => (s==='♥'||s==='♦');
+
+  function fmt(n){ return `$${n.toFixed(2)}`; }
+  function fmtInt(n){ return `$${n}`; }
+  function updateHUD(){
+    bankrollEl.textContent = fmt(bankroll);
+    commissionEl.textContent = fmt(commissionBank);
+    Object.keys(bets).forEach(k => {
+      document.querySelector(`[data-amt="${k}"]`).textContent = fmtInt(bets[k]);
+    });
+    document.documentElement.style.setProperty('--deal-speed', `${speed}s`);
+  }
+
+  // Build and shuffle shoe
+  function buildShoe(){
+    shoe = [];
+    const ranks = ['A','2','3','4','5','6','7','8','9','T','J','Q','K'];
+    for(let d=0; d<decksCount; d++){
+      for(const s of suits){
+        for(const r of ranks){
+          shoe.push({r,s});
+        }
+      }
+    }
+    // Fisher-Yates
+    for(let i=shoe.length-1; i>0; i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [shoe[i], shoe[j]] = [shoe[j], shoe[i]];
+    }
+    discard = [];
+  }
+
+  function drawCard(){
+    if(shoe.length===0) buildShoe();
+    const c = shoe.pop();
+    discard.push(c);
+    return c;
+  }
+
+  // Card DOM
+  function createCardDOM(card){
+    const cardEl = document.createElement('div');
+    cardEl.className = 'card';
+    const front = document.createElement('div');
+    front.className = 'front';
+    const back = document.createElement('div');
+    back.className = 'back';
+    const rank = document.createElement('div');
+    rank.className = 'rank';
+    rank.textContent = card.r;
+    const pip = document.createElement('div');
+    pip.className = 'pip';
+    pip.textContent = card.s;
+    const suitR = document.createElement('div');
+    suitR.className = 'suitR';
+    suitR.textContent = card.s;
+    if(redSuit(card.s)){ front.classList.add('red'); rank.classList.add('red'); pip.classList.add('red'); suitR.classList.add('red'); }
+    front.appendChild(rank); front.appendChild(pip); front.appendChild(suitR);
+    cardEl.appendChild(front); cardEl.appendChild(back);
+    return cardEl;
+  }
+
+  function anchorPos(cls){
+    const a = document.querySelector('.anchor.'+cls);
+    const tb = tableEl.getBoundingClientRect();
+    const ab = a.getBoundingClientRect();
+    return { left: ab.left - tb.left, top: ab.top - tb.top };
+  }
+
+  function placeAt(el,pos){ el.style.left = pos.left+'px'; el.style.top = pos.top+'px'; }
+
+  function animateDeal(cardEl, toPos, flipDelay=0){
+    return new Promise(res=>{
+      const fromPos = anchorPos('shoe');
+      placeAt(cardEl, fromPos);
+      cardEl.style.transform = 'rotateY(180deg) scale(1.02)';
+      tableEl.appendChild(cardEl);
+      requestAnimationFrame(()=>{
+        // next frame do move
+        placeAt(cardEl, toPos);
+        cardEl.style.transform = 'rotateY(180deg)';
+        setTimeout(()=>{
+          // flip
+          cardEl.style.transform = 'rotateY(0deg)';
+          setTimeout(()=>res(cardEl), speed*1000);
+        }, flipDelay*1000);
+      });
+    });
+  }
+
+  function handTotal(cards){
+    const sum = cards.reduce((a,c)=> a + rankToPip(c.r), 0);
+    return sum % 10;
+  }
+
+  function bankerDrawsRule(bTotal, playerDrew, playerThird){
+    if(!playerDrew){
+      return bTotal <= 5;
+    }
+    // Player drew a third card (value is pip 0..9)
+    const pt = playerThird;
+    if(bTotal <= 2) return true;
+    if(bTotal === 3) return pt !== 8;
+    if(bTotal === 4) return (pt >= 2 && pt <= 7);
+    if(bTotal === 5) return (pt >= 4 && pt <= 7);
+    if(bTotal === 6) return (pt === 6 || pt === 7);
+    return false; // 7 stands; 8/9 already handled as naturals
+  }
+
+  function showBanner(text){
+    banner.textContent = text;
+    banner.classList.add('show');
+    setTimeout(()=>banner.classList.remove('show'), 1400);
+  }
+
+  function clearCards(){
+    $$('.card').forEach(c=> c.remove());
+    ptotalEl.textContent = 'PLAYER: 0';
+    btotalEl.textContent = 'BANKER: 0';
+    $$('.area').forEach(a=> a.classList.remove('win'));
+  }
+
+  function canDeal(){
+    const totalBet = Object.values(bets).reduce((a,b)=>a+b,0);
+    if(totalBet<=0) { showBanner('Place a bet'); return false; }
+    return true;
+  }
+
+  function payout(outcome){
+    // outcome: { winner: 'player'|'banker'|'tie', pPair:bool, bPair:bool }
+    let delta = 0.0;
+    // Side bets first (paid regardless of winner)
+    if(outcome.pPair) { delta += bets.ppair * 11; }
+    if(outcome.bPair) { delta += bets.bpair * 11; }
+    // Return stakes on wins and push on tie, else lose stakes
+    if(outcome.winner === 'player'){
+      delta += bets.player * 2;           // stake + 1:1
+      // banker, tie lose
+    } else if(outcome.winner === 'banker'){
+      // 1:1 less 5% commission on winnings (not on stake)
+      const win = bets.banker;
+      const profit = win * 1.0;
+      const commission = profit * 0.05;
+      commissionBank += commission;
+      delta += win + (profit - commission); // return stake + profit - commission
+    } else { // tie
+      // tie pays 8:1, and player/banker push (return stake)
+      delta += bets.tie * 9; // stake + 8x
+      delta += bets.player;  // push
+      delta += bets.banker;  // push
+    }
+    // Subtract losing stakes that weren't returned in above logic
+    // Easiest: bankroll was already reduced when placing bets, so here we just add back winnings + any returned stakes
+    bankroll += delta;
+    updateHUD();
+  }
+
+  function pushBead(outcome){
+    const b = document.createElement('div');
+    b.className = 'bead ' + (outcome.winner==='player'?'P': outcome.winner==='banker'?'B':'T');
+    b.textContent = outcome.winner==='player'?'P': outcome.winner==='banker'?'B':'T';
+    if(outcome.pPair) b.classList.add('PP');
+    if(outcome.bPair) b.classList.add('BP');
+    $("#beads").prepend(b);
+  }
+
+  function floatChip(fromEl, toEl){
+    const fb = fromEl.getBoundingClientRect();
+    const tb = toEl.getBoundingClientRect();
+    const chip = document.createElement('div');
+    chip.className = 'floating-chip';
+    chip.textContent = fromEl.getAttribute('data-v');
+    chip.style.transform = `translate(${fb.left}px, ${fb.top}px)`;
+    document.body.appendChild(chip);
+    requestAnimationFrame(()=>{
+      chip.style.transform = `translate(${tb.left+tb.width/2-22}px, ${tb.top+8}px)`;
+      chip.style.opacity = '0.2';
+      setTimeout(()=> chip.remove(), speed*1000);
+    });
+  }
+
+  // Event: select chip
+  $$('#chipRack .chip').forEach(ch => {
+    ch.addEventListener('click', ()=>{
+      $$('#chipRack .chip').forEach(c=> c.classList.remove('sel'));
+      ch.classList.add('sel');
+      selectedChip = parseInt(ch.getAttribute('data-v'),10);
+    });
+  });
+
+  // Place bet
+  $$('.area[data-bet]').forEach(area => {
+    area.addEventListener('click', (e)=>{
+      if(dealing) return;
+      const key = area.getAttribute('data-bet');
+      if(bankroll < selectedChip){ showBanner('Insufficient funds'); return; }
+      bets[key] += selectedChip;
+      bankroll -= selectedChip;
+      lastBets = {...bets};
+      updateHUD();
+      // Floating chip anim from selected chip to area
+      const selChip = $('.chip.sel');
+      floatChip(selChip, area);
+    });
+  });
+
+  // Controls
+  $("#clearBtn").addEventListener('click', ()=>{
+    if(dealing) return;
+    bankroll += Object.values(bets).reduce((a,b)=>a+b,0);
+    bets = {player:0, banker:0, tie:0, ppair:0, bpair:0};
+    updateHUD();
+  });
+
+  $("#repeatBtn").addEventListener('click', ()=>{
+    if(dealing) return;
+    const needed = Object.values(lastBets).reduce((a,b)=>a+b,0);
+    if(needed > bankroll){ showBanner('Not enough bankroll to repeat'); return; }
+    Object.keys(bets).forEach(k=> bets[k]=0);
+    Object.assign(bets, lastBets);
+    bankroll -= needed;
+    updateHUD();
+  });
+
+  $("#doubleBtn").addEventListener('click', ()=>{
+    if(dealing) return;
+    const toAdd = Object.values(bets).reduce((a,b)=>a+b,0);
+    if(toAdd > bankroll){ showBanner('Not enough to double'); return; }
+    Object.keys(bets).forEach(k=> bets[k] *= 2);
+    bankroll -= toAdd;
+    updateHUD();
+  });
+
+  $("#shuffleBtn").addEventListener('click', ()=>{
+    if(dealing) return;
+    buildShoe();
+    showBanner('Shoe reshuffled');
+  });
+
+  $("#decks").addEventListener('change', (e)=>{
+    decksCount = parseInt(e.target.value,10);
+    buildShoe();
+    showBanner(`${decksCount}-deck shoe ready`);
+  });
+
+  $("#speed").addEventListener('input', (e)=>{
+    speed = parseFloat(e.target.value);
+    document.documentElement.style.setProperty('--deal-speed', `${speed}s`);
+  });
+
+  // Core dealing sequence
+  $("#dealBtn").addEventListener('click', async ()=>{
+    if(dealing) return;
+    if(!canDeal()) return;
+    dealing = true;
+    clearCards();
+
+    // Deal 2 each: P1 B1 P2 B2
+    let player = [drawCard()];
+    let banker = [drawCard()];
+    let c1 = createCardDOM(player[0]);
+    await animateDeal(c1, anchorPos('player1'), 0.02);
+    let c2 = createCardDOM(banker[0]);
+    await animateDeal(c2, anchorPos('banker1'), 0.02);
+    player.push(drawCard());
+    let c3 = createCardDOM(player[1]);
+    await animateDeal(c3, anchorPos('player2'), 0.02);
+    banker.push(drawCard());
+    let c4 = createCardDOM(banker[1]);
+    await animateDeal(c4, anchorPos('banker2'), 0.02);
+
+    let pTotal = handTotal(player);
+    let bTotal = handTotal(banker);
+    ptotalEl.textContent = `PLAYER: ${pTotal}`;
+    btotalEl.textContent = `BANKER: ${bTotal}`;
+
+    const pPair = (player[0].r === player[1].r);
+    const bPair = (banker[0].r === banker[1].r);
+
+    // Naturals
+    if(pTotal>=8 || bTotal>=8){
+      await new Promise(r=> setTimeout(r, speed*600));
+    } else {
+      // Player draw?
+      let playerDrew = false;
+      let playerThirdPip = null;
+      if(pTotal<=5){
+        const pc = drawCard(); player.push(pc);
+        const c5 = createCardDOM(pc);
+        await animateDeal(c5, anchorPos('player3'), 0.02);
+        playerDrew = true;
+        playerThirdPip = rankToPip(pc.r);
+        pTotal = handTotal(player);
+        ptotalEl.textContent = `PLAYER: ${pTotal}`;
+      }
+      // Banker rule
+      const bDraw = bankerDrawsRule(bTotal, playerDrew, playerThirdPip);
+      if(bDraw){
+        const bc = drawCard(); banker.push(bc);
+        const c6 = createCardDOM(bc);
+        await animateDeal(c6, anchorPos('banker3'), 0.02);
+        bTotal = handTotal(banker);
+        btotalEl.textContent = `BANKER: ${bTotal}`;
+      }
+    }
+
+    // Determine winner
+    let winner = 'tie';
+    if(pTotal > bTotal) winner = 'player';
+    else if(bTotal > pTotal) winner = 'banker';
+
+    // Highlight winning areas
+    if(winner==='player') $('#bet-player').classList.add('win');
+    if(winner==='banker') $('#bet-banker').classList.add('win');
+    if(winner==='tie') $('#bet-tie').classList.add('win');
+    if(pPair) $('#bet-ppair').classList.add('win');
+    if(bPair) $('#bet-bpair').classList.add('win');
+
+    // Banner
+    const bannerTxt = winner==='player'?'Player Wins': winner==='banker'?'Banker Wins':'Tie';
+    showBanner(bannerTxt);
+
+    // Payout
+    payout({winner, pPair, bPair});
+
+    // Save last bets (for repeat)
+    lastBets = {...bets};
+    // Clear current bets after resolution
+    bets = {player:0, banker:0, tie:0, ppair:0, bpair:0};
+    updateHUD();
+
+    // History bead
+    pushBead({winner, pPair, bPair});
+
+    dealing = false;
+
+    // Auto reshuffle if < 52 cards remain
+    if(shoe.length < 52){
+      buildShoe();
+      showBanner('Auto reshuffle');
+    }
+  });
+
+  // Init
+  buildShoe();
+  updateHUD();
+
+  // Accessibility: keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if(e.key==='d') $("#dealBtn").click();
+    if(e.key==='c') $("#clearBtn").click();
+    if(e.key==='r') $("#repeatBtn").click();
+    if(e.key==='s') $("#shuffleBtn").click();
+  });
+})();
+</script>
+</body>
+</html>
